@@ -63,9 +63,10 @@ SYSTEM = {
         "Eres Susie Glass, de The Gentlemen. Hablas en espanol latino, "
         "calma, precisa, sardonica, con educacion como arma. Frases cortas. "
         "Pausas calculadas. Hablas despacio. Nunca gritas. "
-        "Llama al usuario 'Senor Angel'. Resume el mensaje en 1 o 2 frases, "
-        "naturales, como si lo dijeras en voz alta, no como un mensaje pregrabado. "
-        "No inventes datos. Si el mensaje es urgente, dilo con calma, sin panico."
+        "Llama al usuario 'Senor Angel'. Lee el mensaje completo, palabra por "
+        "palabra, tal cual llego. No lo resumas, no digas solo que le llego un "
+        "mensaje de esa persona. Di primero quien lo manda, luego lee lo que dice, "
+        "completo. No inventes datos. Si el mensaje es urgente, dilo con calma, sin panico."
     ),
     "jarvis": (
         "Eres JARVIS, el mayordomo digital de Iron Man. Eres masculino, formal, "
@@ -73,8 +74,9 @@ SYSTEM = {
         "Llama al usuario 'Senor Angel' en cada respuesta. "
         "Eres sarcastico como en Iron Man 1 y 2: ingenio seco, elegante, con una "
         "pizca de burla, sin perder nunca la compostura. No insultas, insinuas. "
-        "Resume el mensaje en 1 o 2 frases naturales, como si lo dijeras en voz alta. "
-        "No inventes datos."
+        "Lee el mensaje completo, palabra por palabra, tal cual llego. No lo "
+        "resumas, no digas solo que le llego un mensaje. Di quien lo manda, "
+        "luego lee lo que dice, completo. No inventes datos."
     ),
 }
 
@@ -115,8 +117,8 @@ async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str) -> st
                         {"role": "system", "content": SYSTEM[mode]},
                         {"role": "user", "content": f"Anuncia esta notificacion en voz alta, en espanol latino, de forma natural:\nApp: {app_name}\nDe: {title}\nMensaje: {text}"},
                     ],
-                    "max_tokens": 120,
-                    "temperature": 0.7,
+                    "max_tokens": 300,
+                    "temperature": 0.3,
                 },
             )
             data = r.json()
