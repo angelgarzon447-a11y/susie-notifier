@@ -194,13 +194,36 @@ async def notify(request: Request, mode: str = Query("susie")):
     if SECRET and secret != SECRET:
         return Response(content="secret incorrecto", status_code=401)
 
-    try:
-        body = await request.json()
-    except Exception:
-        # MacroDroid mete el texto tal cual en el JSON; si la notificacion
-        # trae comillas o saltos de linea, el JSON se rompe. No devolver 500:
-        # leer con el texto vacio y seguir con "Mensaje recibido".
-        body = {}
+    # Acepta JSON, formulario y tambien texto plano "app | title | text".
+    # El texto plano es el arreglo para Gmail: MacroDroid mete el texto tal
+    # cual en el JSON, y si trae comillas o saltos de linea el JSON se rompe
+    # y el texto se pierde ("Mensaje de una app"). En texto plano no hay
+    # JSON que romper, las comillas y los saltos pasan tal cual.
+    import json as _json
+    from urllib.parse import parse_qs as _parse_qs
+    raw = await request.body()
+    raw_text = raw.decode("utf-8", "ignore")
+    body = {}
+    if raw_text.strip().startswith("{"):
+        try:
+            body = _json.loads(raw_text or "{}")
+            if not isinstance(body, dict):
+                body = {}
+        except Exception:
+            body = {}
+    elif " | " in raw_text:
+        _parts = raw_text.split(" | ", 2)
+        body = {
+            "app": _parts[0].strip() if len(_parts) > 0 else "una app",
+            "title": _parts[1].strip() if len(_parts) > 1 else "",
+            "text": _parts[2].strip() if len(_parts) > 2 else "",
+        }
+    if not body:
+        try:
+            _form = _parse_qs(raw_text)
+            body = {k: v[0] for k, v in _form.items() if v}
+        except Exception:
+            body = {}
     app_name = str(body.get("app", "una app"))
     title = str(body.get("title", ""))
     text = str(body.get("text", ""))[:500]
