@@ -85,8 +85,20 @@ EDGE_VOICE = {
 
 
 async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str) -> str:
-    """Reescribe la notificacion con tono natural. Si no hay clave, usa el texto tal cual."""
-    spoken = f"Mensaje de {app_name}. {title}. {text}".strip()
+    """Reescribe la notificacion con tono natural. Si no hay clave, usa el texto tal cual.
+    Solo incluye las partes que no estan vacias, para que un aviso fijo
+    como {"app": "", "title": "", "text": "Linterna encendida"} se lea
+    exactamente asi, sin un "Mensaje de" inventado."""
+    parts = []
+    if app_name:
+        parts.append(f"Mensaje de {app_name}")
+    if title:
+        parts.append(title)
+    if text:
+        parts.append(text)
+    spoken = ". ".join(parts).strip()
+    if not spoken:
+        spoken = "Mensaje recibido"
     if not OPENROUTER_API_KEY:
         return spoken
     try:
