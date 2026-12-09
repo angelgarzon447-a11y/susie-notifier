@@ -194,23 +194,35 @@ async def notify(request: Request, mode: str = Query("susie")):
     if SECRET and secret != SECRET:
         return Response(content="secret incorrecto", status_code=401)
 
-    body = await request.json()
+    try:
+        body = await request.json()
+    except Exception:
+        # MacroDroid mete el texto tal cual en el JSON; si la notificacion
+        # trae comillas o saltos de linea, el JSON se rompe. No devolver 500:
+        # leer con el texto vacio y seguir con "Mensaje recibido".
+        body = {}
     app_name = str(body.get("app", "una app"))
     title = str(body.get("title", ""))
     text = str(body.get("text", ""))[:500]
 
-    spoken = await rewrite_with_ai(mode, app_name, title, text)
-    spoken = await _clean_for_tts(spoken)
-    # Nunca devolver 500 por un fallo de TTS: si Fish falla, Edge; si Edge
-    # falla, Edge otra vez con un texto corto y simple. Asi MacroDroid
-    # siempre recibe un MP3 valido y no guarda un error como susie.mp3.
     try:
-        audio = await tts_fish(spoken, mode)
-    except Exception:
+        spoken = await rewrite_with_ai(mode, app_name, title, text)
+        spoken = await _clean_for_tts(spoken)
+        # Nunca devolver 500 por un fallo de TTS: si Fish falla, Edge; si Edge
+        # falla, Edge otra vez con un texto corto y simple. Asi MacroDroid
+        # siempre recibe un MP3 valido y no guarda un error como susie.mp3.
         try:
-            audio = await tts_edge(spoken, mode)
+            audio = await tts_fish(spoken, mode)
         except Exception:
-            audio = await tts_edge("Mensaje recibido", mode)
+            try:
+                audio = await tts_edge(spoken, mode)
+            except Exception:
+                audio = await tts_edge("Mensaje recibido", mode)
+    except Exception:
+        # Ultimo recurso: si todo falla, devolver un audio valido vacio
+        # en vez de un 500, para que MacroDroid no corrompa susie.mp3.
+        spoken = "Mensaje recibido"
+        audio = await tts_edge(spoken, mode)
 
     return Response(content=audio, media_type="audio/mpeg",
                     headers={"X-Spoken-Text": spoken.encode("utf-8", "ignore").decode("utf-8", "ignore")})
