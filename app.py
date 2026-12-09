@@ -130,6 +130,16 @@ async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str) -> st
         return spoken
 
 
+async def _clean_for_tts(text: str) -> str:
+    """Quita emojis y caracteres raros que a veces tumban a Fish/Edge-TTS
+    (eran los 500 del registro: WhatsApp corto funcionaba, Muse/Gmail no)."""
+    import re
+    text = re.sub(r"[\U00010000-\U0010ffff]", "", text)  # emojis y simbolos fuera de BMP
+    text = text.replace("«", '"').replace("»", '"').replace("“", '"').replace("”", '"')
+    text = text.replace("…", "...").replace("—", "-").replace("–", "-")
+    return " ".join(text.split())
+
+
 async def tts_edge(text: str, mode: str) -> bytes:
     import edge_tts
     voice, rate, pitch = EDGE_VOICE[mode]
@@ -190,10 +200,17 @@ async def notify(request: Request, mode: str = Query("susie")):
     text = str(body.get("text", ""))[:500]
 
     spoken = await rewrite_with_ai(mode, app_name, title, text)
+    spoken = await _clean_for_tts(spoken)
+    # Nunca devolver 500 por un fallo de TTS: si Fish falla, Edge; si Edge
+    # falla, Edge otra vez con un texto corto y simple. Asi MacroDroid
+    # siempre recibe un MP3 valido y no guarda un error como susie.mp3.
     try:
         audio = await tts_fish(spoken, mode)
     except Exception:
-        audio = await tts_edge(spoken, mode)
+        try:
+            audio = await tts_edge(spoken, mode)
+        except Exception:
+            audio = await tts_edge("Mensaje recibido", mode)
 
     return Response(content=audio, media_type="audio/mpeg",
                     headers={"X-Spoken-Text": spoken.encode("utf-8", "ignore").decode("utf-8", "ignore")})
