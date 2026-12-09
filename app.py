@@ -1,0 +1,183 @@
+"""
+Susie / Jarvis - Lector de notificaciones
+Un solo telefono, sin PC, sin pagar.
+
+Flujo:
+  MacroDroid (telefono) -> POST /notify -> OpenRouter (cerebro, gratis)
+  -> Edge-TTS o Fish Audio (voz, gratis) -> MP3 -> MacroDroid lo reproduce
+
+Modos:
+  ?mode=susie   -> femenina, espanol latino, calma, precisa, sardonica, despacio
+  ?mode=jarvis  -> masculina, espanol latino, formal britanico, sarcasmo seco Iron Man 1 y 2
+
+Voz:
+  - Por defecto Edge-TTS, gratis, sin clave, neural, NO pregrabado:
+    cada frase se sintetiza en el momento, con pausas y entonacion.
+    Susie: es-MX-DaliaNeural, rate -10%, pitch -2Hz
+    Jarvis: es-MX-JorgeNeural, rate -8%, pitch -4Hz
+  - Si pones FISH_API_KEY en Render, usa Fish Audio S2.1 Pro gratis:
+    Jarvis: 00544a64cd604de38d14560134384679
+    Susie: voz entrenada 77670d3ac3cd4f63bd033b3c4f14e1b1
+    ("Susie Glass - Calma", entrenada 8 Dic 2026 con el clip v2).
+    Alternativas Susie: "missa" cc66715535254b67bdebdea05d5696b8,
+    "V" 10c75201a2e04425bef209b595a906d4. Carla Castaneda
+    0ee2d6883bd24a7c9cf049777f2f44a1 quedo descartada: timbre de Carla,
+    si, pero demasiado alegre, como fiesta infantil.
+    Si Fish falla, el codigo cae a Edge-TTS Dalia (es-MX-DaliaNeural).
+
+Variables en Render (Environment):
+  OPENROUTER_API_KEY = tu clave de OpenRouter (opcional, si no hay, usa el texto tal cual)
+  FISH_API_KEY = tu clave de Fish Audio (opcional)
+  SECRET = una palabra secreta que tu inventes, para que solo tu telefono pueda usarlo
+"""
+
+import os
+import io
+import httpx
+from fastapi import FastAPI, Request, Query
+from fastapi.responses import Response, HTMLResponse
+
+app = FastAPI()
+
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+FISH_API_KEY = os.getenv("FISH_API_KEY", "")
+SECRET = os.getenv("SECRET", "cambia-esto-angel")
+OPENROUTER_MODEL = "deepseek/deepseek-v4-flash-latest"
+
+JARVIS_VOICE_ID = "00544a64cd604de38d14560134384679"
+# Susie: voz entrenada por Angel el 8 Dic 2026 con el clip limpio v2
+# (24.5s, trailer 2 The Gentlemen, Susie sola). Fish Audio la nombro
+# "Narradora Sofisticada y Misteriosa": femenina, madura, calma,
+# profesional, autoritaria, dramatica, misteriosa, seria, suave, oscura.
+# ID: 77670d3ac3cd4f63bd033b3c4f14e1b1
+# https://fish.audio/m/77670d3ac3cd4f63bd033b3c4f14e1b1
+SUSIE_VOICE_ID = "77670d3ac3cd4f63bd033b3c4f14e1b1"
+# Alternativa 1: "missa" cc66715535254b67bdebdea05d5696b8 - grave, fria,
+# autoritaria, lenta, sarcastica. Alternativa 2: "V"
+# 10c75201a2e04425bef209b595a906d4 - autoritaria, calma, seria, misteriosa.
+SUSIE_ALT_VOICE_ID = "cc66715535254b67bdebdea05d5696b8"
+FISH_VOICE_ID = {"susie": SUSIE_VOICE_ID, "jarvis": JARVIS_VOICE_ID}
+
+SYSTEM = {
+    "susie": (
+        "Eres Susie Glass, de The Gentlemen. Hablas en espanol latino, "
+        "calma, precisa, sardonica, con educacion como arma. Frases cortas. "
+        "Pausas calculadas. Hablas despacio. Nunca gritas. "
+        "Llama al usuario 'Senor Angel'. Resume el mensaje en 1 o 2 frases, "
+        "naturales, como si lo dijeras en voz alta, no como un mensaje pregrabado. "
+        "No inventes datos. Si el mensaje es urgente, dilo con calma, sin panico."
+    ),
+    "jarvis": (
+        "Eres JARVIS, el mayordomo digital de Iron Man. Eres masculino, formal, "
+        "britanico y calmado. Hablas en espanol latino. "
+        "Llama al usuario 'Senor Angel' en cada respuesta. "
+        "Eres sarcastico como en Iron Man 1 y 2: ingenio seco, elegante, con una "
+        "pizca de burla, sin perder nunca la compostura. No insultas, insinuas. "
+        "Resume el mensaje en 1 o 2 frases naturales, como si lo dijeras en voz alta. "
+        "No inventes datos."
+    ),
+}
+
+EDGE_VOICE = {
+    "susie": ("es-MX-DaliaNeural", "-10%", "-2Hz"),
+    "jarvis": ("es-MX-JorgeNeural", "-8%", "-4Hz"),
+}
+
+
+async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str) -> str:
+    """Reescribe la notificacion con tono natural. Si no hay clave, usa el texto tal cual."""
+    spoken = f"Mensaje de {app_name}. {title}. {text}".strip()
+    if not OPENROUTER_API_KEY:
+        return spoken
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": OPENROUTER_MODEL,
+                    "messages": [
+                        {"role": "system", "content": SYSTEM[mode]},
+                        {"role": "user", "content": f"Anuncia esta notificacion en voz alta, en espanol latino, de forma natural:\nApp: {app_name}\nDe: {title}\nMensaje: {text}"},
+                    ],
+                    "max_tokens": 120,
+                    "temperature": 0.7,
+                },
+            )
+            data = r.json()
+            out = data["choices"][0]["message"]["content"].strip()
+            return out or spoken
+    except Exception:
+        return spoken
+
+
+async def tts_edge(text: str, mode: str) -> bytes:
+    import edge_tts
+    voice, rate, pitch = EDGE_VOICE[mode]
+    communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
+    buf = io.BytesIO()
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            buf.write(chunk["data"])
+    return buf.getvalue()
+
+
+async def tts_fish(text: str, mode: str) -> bytes:
+    # Susie usa Fish Audio con su voz entrenada
+    # "Susie Glass - Calma" 77670d3ac3cd4f63bd033b3c4f14e1b1.
+    # Si no hay clave o falla, cae a Edge-TTS.
+    if not FISH_API_KEY:
+        return await tts_edge(text, mode)
+    import msgpack  # type: ignore
+    payload = {
+        "text": text,
+        "reference_id": FISH_VOICE_ID[mode],
+        "format": "mp3",
+        "model": "s2.1-pro-free",
+    }
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.post(
+            "https://api.fish.audio/v1/tts",
+            headers={
+                "Authorization": f"Bearer {FISH_API_KEY}",
+                "Content-Type": "application/msgpack",
+            },
+            content=msgpack.packb(payload),
+        )
+        r.raise_for_status()
+        return r.content
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home():
+    return """
+    <h1>Susie / Jarvis - Lector de notificaciones</h1>
+    <p>Esta vivo. Prueba: POST /notify?mode=susie con JSON {app, title, text}</p>
+    <p>Modos: susie, jarvis</p>
+    """
+
+
+@app.post("/notify")
+async def notify(request: Request, mode: str = Query("susie")):
+    mode = mode.lower() if mode.lower() in SYSTEM else "susie"
+    # Seguridad minima: ?secret=tu-palabra o header X-Secret
+    secret = request.query_params.get("secret") or request.headers.get("x-secret", "")
+    if SECRET and secret != SECRET:
+        return Response(content="secret incorrecto", status_code=401)
+
+    body = await request.json()
+    app_name = str(body.get("app", "una app"))
+    title = str(body.get("title", ""))
+    text = str(body.get("text", ""))[:500]
+
+    spoken = await rewrite_with_ai(mode, app_name, title, text)
+    try:
+        audio = await tts_fish(spoken, mode)
+    except Exception:
+        audio = await tts_edge(spoken, mode)
+
+    return Response(content=audio, media_type="audio/mpeg",
+                    headers={"X-Spoken-Text": spoken.encode("utf-8", "ignore").decode("utf-8", "ignore")})
