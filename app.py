@@ -94,7 +94,9 @@ async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str) -> st
     parts = []
     if app_name:
         parts.append(f"Mensaje de {app_name}")
-    if title:
+    # No repitas el titulo si es el mismo que la app, como
+    # "Mensaje de Susie Glass. Susie Glass." cuando app y title son iguales.
+    if title and title.lower() != app_name.lower():
         parts.append(title)
     if text:
         parts.append(text)
