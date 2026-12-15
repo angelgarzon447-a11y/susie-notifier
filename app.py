@@ -170,6 +170,7 @@ async def tts_fish(text: str, mode: str) -> bytes:
             headers={
                 "Authorization": f"Bearer {FISH_API_KEY}",
                 "Content-Type": "application/msgpack",
+                "model": "s2.1-pro-free",
             },
             content=msgpack.packb(payload),
         )
