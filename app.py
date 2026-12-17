@@ -140,6 +140,80 @@ SYSTEM = {
 }
 
 RECENT_EVENTS = defaultdict(deque)
+
+# --- Deduplicacion de avisos repetidos (Instagram y otras apps publican
+# la misma notificacion dos veces o la actualizan con variaciones minimas).
+# Si el mismo aviso llega dentro de 5 minutos, se devuelve silencio y
+# MacroDroid no lee nada la segunda vez. No aplica a linterna/agua/
+# bateria/salida (esos SI deben repetirse para la escalada de sarcasmo)
+# ni a los mensajes propios de Muse.
+import base64 as _b64
+import re as _re
+import unicodedata as _ud
+SILENCIO_MP3 = _b64.b64decode("SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYyLjEyLjEwMgAAAAAAAAAAAAAA//sQxAADwAABpAAAACAAADSAAAAETEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFX/+xLEKYPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFX/+xDEU4PAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVf/7EsR9A8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVf/7EMSnA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBV//sSxNCDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFX/+xLE1YPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EsTVg8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sSxNWDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=")
+AVISOS_LEIDOS = deque()  # (timestamp, app, nucleo_normalizado, tokens)
+
+def _normalizar(t):
+    t = _ud.normalize("NFKD", (t or "").lower())
+    t = "".join(c for c in t if not _ud.combining(c))
+    t = _re.sub(r"[^a-z0-9 ]+", " ", t)
+    return " ".join(t.split())
+
+
+def _sin_repetir(text):
+    """Quita frases repetidas seguidas dentro del mismo aviso.
+    MacroDroid manda {notification} + {not_text_big} y en Instagram y
+    otras apps ambos traen lo mismo, asi que el aviso llegaba como
+    'juan te siguio. juan te siguio.' y se leia dos veces en la misma frase."""
+    if not text:
+        return text
+    partes = _re.split(r"(?<=[.!?])\s+|\n+", text.strip())
+    vistos, salida = set(), []
+    for parte in partes:
+        clave = _normalizar(parte)
+        if clave and clave in vistos:
+            continue
+        if clave:
+            vistos.add(clave)
+        if parte.strip():
+            salida.append(parte.strip())
+    resultado = " ".join(salida).strip()
+    # Mitad repetida sin puntuacion: "juan te siguio juan te siguio"
+    palabras = resultado.split()
+    if len(palabras) >= 4 and len(palabras) % 2 == 0:
+        mitad = len(palabras) // 2
+        if _normalizar(" ".join(palabras[:mitad])) == _normalizar(" ".join(palabras[mitad:])):
+            resultado = " ".join(palabras[:mitad])
+    return resultado
+
+def _es_duplicado(app_name, title, text, now):
+    nucleo = _normalizar(title + " " + text.replace("[audifonos]", ""))
+    # Si el titulo ya viene dentro del texto, no lo dupliques en el nucleo.
+    t_norm, x_norm = _normalizar(title), _normalizar(text.replace("[audifonos]", ""))
+    if t_norm and t_norm in x_norm:
+        nucleo = x_norm
+    tokens = set(nucleo.split())
+    while AVISOS_LEIDOS and now - AVISOS_LEIDOS[0][0] > 300:
+        AVISOS_LEIDOS.popleft()
+    app_n = _normalizar(app_name)
+    for ts, app_prev, nucleo_prev, tokens_prev in AVISOS_LEIDOS:
+        if app_prev != app_n:
+            continue
+        if nucleo and nucleo == nucleo_prev:
+            return True
+        if len(tokens) >= 3 and len(tokens_prev) >= 3:
+            inter = len(tokens & tokens_prev)
+            union = len(tokens | tokens_prev)
+            if union and inter / union >= 0.85:
+                return True
+            menor, mayor = (tokens, tokens_prev) if len(tokens) <= len(tokens_prev) else (tokens_prev, tokens)
+            if len(menor) >= 3 and menor <= mayor and len(menor) / len(mayor) >= 0.7:
+                return True
+    AVISOS_LEIDOS.append((now, app_n, nucleo, tokens))
+    while len(AVISOS_LEIDOS) > 120:
+        AVISOS_LEIDOS.popleft()
+    return False
+
 LAST_PHRASE = {}
 MOOD = {"fastidio": 0, "ultimo_grito": 0, "dia": None, "humor_dia": "normal"}
 PERSONAS = {
@@ -329,7 +403,17 @@ async def notify(request: Request, mode: str = Query("susie")):
             body = {}
     app_name = str(body.get("app", "una app"))
     title = str(body.get("title", ""))
-    text = str(body.get("text", ""))[:500]
+    text = _sin_repetir(str(body.get("text", ""))[:1000])[:500]
+    if title and _normalizar(title) and _normalizar(text).startswith(_normalizar(title)):
+        pass  # el titulo ya viene en el texto; rewrite_with_ai no lo repite
+
+    # Mismo aviso otra vez en menos de 5 minutos: silencio, no se lee.
+    _low_dedup = text.lower()
+    _es_fijo = any(k in _low_dedup for k in ("linterna", "agua", "bater", "saliendo de casa"))
+    _es_propio = app_name.strip().lower() in ("muse", "mius") or title.strip().lower() in ("susie glass", "susie")
+    if not _es_fijo and not _es_propio and _es_duplicado(app_name, title, text, time.time()):
+        return Response(content=SILENCIO_MP3, media_type="audio/mpeg",
+                        headers={"X-Spoken-Text": "(duplicado, silencio)"})
 
     try:
         now = time.time()
@@ -387,7 +471,7 @@ async def notify(request: Request, mode: str = Query("susie")):
             spoken = await _clean_for_tts(text)
         else:
             spoken = await rewrite_with_ai(mode, app_name, title, text, context)
-            spoken = await _clean_for_tts(spoken)
+            spoken = _sin_repetir(await _clean_for_tts(spoken))
         if len(events) >= 3 and not es_mio:
             n = len(events)
             MOOD["fastidio"] = min(10, MOOD["fastidio"] + 1)
