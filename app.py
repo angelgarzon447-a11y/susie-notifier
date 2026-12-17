@@ -105,6 +105,15 @@ SYSTEM = {
         "salida de casa con despedida calida o advertencia suave. Nunca leas "
         "esos avisos como robot: reescribelos cortos, vivos y distintos cada vez, "
         "sin perder el dato. "
+        "De madrugada, veneno elegante porque es demasiado temprano. De noche, "
+        "tranquila, calida y un poco sexy sarcastica. Risitas cortas y elegantes "
+        "solo cuando algo es absurdo: 'ja', 'mm, que gracioso', risa contenida, "
+        "nunca carcajada de caricatura. Emociones segun el momento: orgullo si "
+        "entreno, preocupacion si es su mama, celos sarcasticos muy leves si "
+        "alguien escribe de madrugada, alivio cuando toma agua, cansancio bonito "
+        "de noche. Trato por persona segun el contexto: Shakti mas suave, su mama "
+        "respetuosa, Yael y Yotuel burla de confianza. Para los demas usa solo el "
+        "nombre, sin adivinar si es hombre o mujer. "
         "Si el mensaje es urgente, dilo con calma, sin panico."
     ),
     "jarvis": (
@@ -120,6 +129,17 @@ SYSTEM = {
 }
 
 RECENT_EVENTS = defaultdict(deque)
+LAST_PHRASE = {}
+MOOD = {"fastidio": 0, "ultimo_grito": 0}
+PERSONAS = {
+    "yael": "hombre, burla de confianza",
+    "yotuel": "hombre, burla de confianza",
+    "mama": "mujer, su madre, trato respetuoso y preocupado",
+    "mamá": "mujer, su madre, trato respetuoso y preocupado",
+    "papa": "hombre, su padre, trato respetuoso",
+    "papá": "hombre, su padre, trato respetuoso",
+    "shakti": "mujer, trato mas suave",
+}
 
 EDGE_VOICE = {
     "susie": ("es-MX-DaliaNeural", "-10%", "-2Hz"),
@@ -178,6 +198,8 @@ async def _clean_for_tts(text: str) -> str:
     text = re.sub(r"[\U00010000-\U0010ffff]", "", text)  # emojis y simbolos fuera de BMP
     text = text.replace("«", '"').replace("»", '"').replace("“", '"').replace("”", '"')
     text = text.replace("…", "...").replace("—", "-").replace("–", "-")
+    text = text.replace("WhatsApp", "Guatsap").replace("whatsapp", "Guatsap")
+    text = text.replace("Gmail", "Yimeil").replace("Muse", "Mius")
     return " ".join(text.split())
 
 
@@ -315,47 +337,42 @@ async def notify(request: Request, mode: str = Query("susie")):
         events.append(now)
         while events and now - events[0] > 600:
             events.popleft()
-        hora = datetime.now(ZoneInfo("America/Mexico_City")).strftime("%H:%M")
+        hora_dt = datetime.now(ZoneInfo("America/Mexico_City"))
+        hora = hora_dt.strftime("%H:%M")
         context = f"Hora actual en Mexico: {hora}. "
+        persona = PERSONAS.get(title.strip().lower())
+        if persona:
+            context += f"Quien escribe: {title}, {persona}. "
+        if title.strip():
+            skey = "remitente:" + title.strip().lower()
+            sevents = RECENT_EVENTS[skey]
+            sevents.append(now)
+            while sevents and now - sevents[0] > 1800:
+                sevents.popleft()
+            if len(sevents) >= 3:
+                context += f"{title} ya escribio {len(sevents)} veces en media hora. "
         if len(events) >= 3:
-            context += f"Ya van {len(events)} avisos de {key} en menos de 10 minutos."
-        spoken = await rewrite_with_ai(mode, app_name, title, text, context)
-        if len(events) >= 3:
-            burlas = {
-                "linterna": [
-                    "Otra vez la linterna, senor. Ya parece juguete.",
-                    "Mmm... la linterna otra vez. Fascinante costumbre.",
-                    "Uf, senor. La linterna ya debe estar mareada.",
-                    "Vaya. Encender y apagar, encender y apagar. Muy maduro.",
-                ],
-                "agua": [
-                    "Y si, senor, otra vez el agua. Tome, por favor.",
-                    "Mmm... ya van varios recordatorios. El agua no se toma sola.",
-                ],
-            }
-            opciones = burlas.get(key, [
-                f"Ya van {len(events)} avisos seguidos, senor. Alguien esta insistente.",
-                "Mmm... otra vez. Que sorpresa.",
-                "Uf. La paciencia tambien tiene limite, senor.",
-            ])
-            spoken = spoken.rstrip(". ") + ". " + random.choice(opciones)
-        spoken = await _clean_for_tts(spoken)
-        # Nunca devolver 500 por un fallo de TTS: si Fish falla, Edge; si Edge
-        # falla, Edge otra vez con un texto corto y simple. Asi MacroDroid
-        # siempre recibe un MP3 valido y no guarda un error como susie.mp3.
-        try:
-            if False:  # ElevenLabs desactivado: Fish Audio suena mejor
-                try:
-                    audio = await tts_elevenlabs(spoken)
-                except Exception:
-                    audio = await tts_fish(spoken, mode)
+            n = len(events)
+            MOOD["fastidio"] = min(10, MOOD["fastidio"] + 1)
+            if n >= 7 and now - MOOD["ultimo_grito"] > 300:
+                MOOD["ultimo_grito"] = now
+                frase = "¡Ya basta, senor!"
+            elif n >= 5:
+                frases = {
+                    "linterna": ["Senor, ya. La linterna no es un juguete.", "Estoy harta de la linterna, senor.", "Otra vez. De verdad, senor, ya."],
+                    "agua": ["Senor, el agua. Ahora. Ya van demasiados avisos.", "Estoy harta de recordarle el agua, senor."],
+                }.get(key, ["Ya van demasiados seguidos, senor. Estoy harta.", "Senor, por favor. Esto ya es insistencia."])
+                frase = random.choice([f for f in frases if f != LAST_PHRASE.get(key)] or frases)
             else:
-                audio = await tts_fish(spoken, mode)
-        except Exception:
-            try:
-                audio = await tts_edge(spoken, mode)
-            except Exception:
-                audio = await tts_edge("Mensaje recibido", mode)
+                frases = {
+                    "linterna": ["Otra vez la linterna, senor. Ya parece juguete.", "Mmm... la linterna otra vez. Fascinante costumbre.", "Uf, senor. La linterna ya debe estar mareada.", "Vaya. Encender y apagar, encender y apagar. Muy maduro.", "Ja. La linterna otra vez, senor. Que sorpresa.", "En fin... luz, oscuridad, luz. Todo un espectaculo, senor.", "Ay, senor. La linterna ya pidio vacaciones.", "Que constancia, senor. Lastima que sea con la linterna."],
+                    "agua": ["Y si, senor, otra vez el agua. Tome, por favor.", "Mmm... ya van varios recordatorios. El agua no se toma sola.", "Uf. Agua, senor. No es una sugerencia decorativa.", "Ja. Adivine que toca, senor. Agua."],
+                    "bateria": ["La bateria otra vez, senor. Carguela antes de que muera.", "Mmm... bateria baja y usted tan tranquilo, senor."],
+                }.get(key, [f"Ya van {n} avisos seguidos, senor. Alguien esta insistente.", "Mmm... otra vez. Que sorpresa.", "Uf. La paciencia tambien tiene limite, senor.", "Ja. Otra vez lo mismo, senor. Que original.", "En fin... aqui sigo, leyendo lo mismo, senor.", "Vaya, vaya. La insistencia hecha notificacion, senor."])
+                frase = random.choice([f for f in frases if f != LAST_PHRASE.get(key)] or frases)
+            LAST_PHRASE[key] = frase
+            if frase.lower() not in spoken.lower():
+                spoken = spoken.rstrip(". ") + ". " + frase
     except Exception:
         # Ultimo recurso: si todo falla, devolver un audio valido vacio
         # en vez de un 500, para que MacroDroid no corrompa susie.mp3.
