@@ -382,9 +382,13 @@ async def notify(request: Request, mode: str = Query("susie")):
                 context += f"{title} ya escribio {len(sevents)} veces en media hora. "
             if hora_dt.hour < 7:
                 context += "Es muy temprano para andar escribiendo, no cree? Dilo con veneno elegante. "
-        spoken = await rewrite_with_ai(mode, app_name, title, text, context)
-        spoken = await _clean_for_tts(spoken)
-        if len(events) >= 3:
+        es_mio = app_name.strip().lower() in ("muse", "mius") or title.strip().lower() in ("susie glass", "susie")
+        if es_mio:
+            spoken = await _clean_for_tts(text)
+        else:
+            spoken = await rewrite_with_ai(mode, app_name, title, text, context)
+            spoken = await _clean_for_tts(spoken)
+        if len(events) >= 3 and not es_mio:
             n = len(events)
             MOOD["fastidio"] = min(10, MOOD["fastidio"] + 1)
             if n >= 7 and now - MOOD["ultimo_grito"] > 300:
