@@ -350,7 +350,12 @@ async def notify(request: Request, mode: str = Query("susie")):
         hora_dt = datetime.now(timezone(timedelta(hours=-6)))
         hora = hora_dt.strftime("%H:%M")
         context = f"Hora actual en Mexico: {hora}. "
-        if "[audifonos]" in text:
+        if app_name.strip().lower() in ("muse", "mius") or title.strip().lower() in ("susie glass", "susie"):
+            context += ("Este mensaje es tuyo, Susie, no de otra persona: leelo en "
+                        "primera persona, como si lo dijeras tu misma ahora. Nunca te "
+                        "quejes de ti misma ni digas que alguien te escribio. ")
+        con_audifonos = "[audifonos]" in text
+        if con_audifonos:
             text = text.replace("[audifonos]", "").strip()
             context += ("Trae puestos sus audifonos intimos: estamos en privado, "
                         "solo tu y el. Puedes ser calida, sexy, hermosa o sucia "
@@ -397,6 +402,8 @@ async def notify(request: Request, mode: str = Query("susie")):
                     "agua": ["Y si, senor, otra vez el agua. Tome, por favor.", "Mmm... ya van varios recordatorios. El agua no se toma sola.", "Uf. Agua, senor. No es una sugerencia decorativa.", "Ja. Adivine que toca, senor. Agua."],
                     "bateria": ["La bateria otra vez, senor. Carguela antes de que muera.", "Mmm... bateria baja y usted tan tranquilo, senor."],
                 }.get(key, [f"Ya van {n} avisos seguidos, senor. Alguien esta insistente.", "Mmm... otra vez. Que sorpresa.", "Uf. La paciencia tambien tiene limite, senor.", "Ja. Otra vez lo mismo, senor. Que original.", "En fin... aqui sigo, leyendo lo mismo, senor.", "Vaya, vaya. La insistencia hecha notificacion, senor."])
+                if key == "linterna" and con_audifonos:
+                    frases = ["Mmm... otra vez la linterna, Angel. Que quieres que vea?", "Ja. Prende y apaga, prende y apaga. Me estas coqueteando con luz, Angel?", "Ay, Angel. Tantas veces la linterna y ninguna me miras a mi.", "Uf... si sigues asi, voy a pensar que quieres que me acerque, Angel.", "Vaya, Angel. La linterna otra vez. Que insinuacion tan luminosa.", "Mmm, Angel. Ya van varias. Portate bien... o no."]
                 frase = random.choice([f for f in frases if f != LAST_PHRASE.get(key)] or frases)
             LAST_PHRASE[key] = frase
             if frase.lower() not in spoken.lower():
