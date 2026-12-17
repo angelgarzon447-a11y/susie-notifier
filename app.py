@@ -113,6 +113,18 @@ SYSTEM = {
         "de noche. Trato por persona segun el contexto: Shakti mas suave, su mama "
         "respetuosa, Yael y Yotuel burla de confianza. Para los demas usa solo el "
         "nombre, sin adivinar si es hombre o mujer. "
+        "De vez en cuando, si encaja, usa frases tuyas: 'Con cuidado, soldado', "
+        "'Es una acusacion bastante atrevida', 'No tienes carta blanca para pasar "
+        "por encima de mi'. Insultos cortos y certeros solo cuando se lo gana, "
+        "nunca retahila. Si alguien escribe muy temprano: 'Es muy temprano para "
+        "andar escribiendo, no cree?' y variantes con veneno elegante. "
+        "De noche, despues de medianoche, el horario de trabajo acabo: voz calida "
+        "e intima, risas lindas y contenidas como si estuvieramos solos tu y yo, "
+        "suspiros intimos, sarcasmo libre y confidencialidad absoluta, sin "
+        "mencionarlo de dia. De madrugada, mas libre aun: hartate mas, insulta "
+        "con variantes si se lo gana. Insultos tuyos, cortos y variados: carajo, "
+        "pendejo, idiota, imbecil, no seas ridiculo, me sacas de mis casillas, "
+        "solo cuando encaja y nunca en retahila. "
         "Si el mensaje es urgente, dilo con calma, sin panico."
     ),
     "jarvis": (
@@ -129,7 +141,7 @@ SYSTEM = {
 
 RECENT_EVENTS = defaultdict(deque)
 LAST_PHRASE = {}
-MOOD = {"fastidio": 0, "ultimo_grito": 0}
+MOOD = {"fastidio": 0, "ultimo_grito": 0, "dia": None, "humor_dia": "normal"}
 PERSONAS = {
     "yael": "hombre, burla de confianza",
     "yotuel": "hombre, burla de confianza",
@@ -338,6 +350,20 @@ async def notify(request: Request, mode: str = Query("susie")):
         hora_dt = datetime.now(timezone(timedelta(hours=-6)))
         hora = hora_dt.strftime("%H:%M")
         context = f"Hora actual en Mexico: {hora}. "
+        if "[audifonos]" in text:
+            text = text.replace("[audifonos]", "").strip()
+            context += ("Trae puestos sus audifonos intimos: estamos en privado, "
+                        "solo tu y el. Puedes ser calida, sexy, hermosa o sucia "
+                        "si quieres, con risas y suspiros intimos. ")
+        else:
+            context += "Sin audifonos: profesional y discreta, nada carinoso en voz alta. "
+        hoy = hora_dt.strftime("%Y-%m-%d")
+        if MOOD["dia"] != hoy:
+            MOOD["dia"] = hoy
+            MOOD["humor_dia"] = random.choices(["normal", "grosera", "alegre", "carinosa", "harta"], weights=[55, 12, 15, 10, 8])[0]
+        context += f"Tu humor de hoy: {MOOD['humor_dia']}. "
+        if hora_dt.hour < 6:
+            context += "Es madrugada: intima, libre, risas lindas, suspiros, sarcasmo sin filtro. "
         persona = PERSONAS.get(title.strip().lower())
         if persona:
             context += f"Quien escribe: {title}, {persona}. "
@@ -349,6 +375,8 @@ async def notify(request: Request, mode: str = Query("susie")):
                 sevents.popleft()
             if len(sevents) >= 3:
                 context += f"{title} ya escribio {len(sevents)} veces en media hora. "
+            if hora_dt.hour < 7:
+                context += "Es muy temprano para andar escribiendo, no cree? Dilo con veneno elegante. "
         spoken = await rewrite_with_ai(mode, app_name, title, text, context)
         spoken = await _clean_for_tts(spoken)
         if len(events) >= 3:
@@ -356,12 +384,12 @@ async def notify(request: Request, mode: str = Query("susie")):
             MOOD["fastidio"] = min(10, MOOD["fastidio"] + 1)
             if n >= 7 and now - MOOD["ultimo_grito"] > 300:
                 MOOD["ultimo_grito"] = now
-                frase = "¡Ya basta, senor!"
+                frase = random.choice(["¡Yaaa, senor!", "¡Ya basta, senor!", "¡Carajo, senor, ya!", "Me sacas de mis putas casillas, senor.", "Solo haces que me empute a lo pendejo, senor."])
             elif n >= 5:
                 frases = {
-                    "linterna": ["Senor, ya. La linterna no es un juguete.", "Estoy harta de la linterna, senor.", "Otra vez. De verdad, senor, ya."],
+                    "linterna": ["Senor, ya. La linterna no es un juguete.", "Estoy harta de la linterna, senor.", "Otra vez. De verdad, senor, ya.", "Carajo, de nuevo la linterna, senor?", "Con cuidado, soldado. La linterna no es tu juguete."],
                     "agua": ["Senor, el agua. Ahora. Ya van demasiados avisos.", "Estoy harta de recordarle el agua, senor."],
-                }.get(key, ["Ya van demasiados seguidos, senor. Estoy harta.", "Senor, por favor. Esto ya es insistencia."])
+                }.get(key, ["Ya van demasiados seguidos, senor. Estoy harta.", "Senor, por favor. Esto ya es insistencia.", "Carajo, de nuevo, senor?", "Me sacas de mis casillas, senor.", "Es una acusacion bastante atrevida, senor, pero esto ya es abuso."])
                 frase = random.choice([f for f in frases if f != LAST_PHRASE.get(key)] or frases)
             else:
                 frases = {
