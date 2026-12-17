@@ -214,8 +214,277 @@ def _es_duplicado(app_name, title, text, now):
         AVISOS_LEIDOS.popleft()
     return False
 
+
+# --- Variantes de hartazgo PERSONALIZADAS por app -------------------------
+# Cada app tiene sus propias frases en tres niveles: burla (3-4 avisos en
+# 10 min), fastidio (5-6) y grito (7+). WhatsApp no suena como Instagram,
+# ni Instagram como la linterna. {n} = cantidad, {quien} = remitente.
+VARIANTES_HARTAZGO = {
+    "whatsapp": {
+        "burla": [
+            "Ya van {n} de WhatsApp, señor. Alguien no sabe esperar respuesta.",
+            "Mmm... otro WhatsApp. Qué sorpresa, señor.",
+            "Uf. Guatsap otra vez. La paciencia también se agota, señor.",
+            "Ja. {quien} otra vez. Qué insistencia tan tierna, señor.",
+            "En fin... otro mensaje. Usted es muy popular, señor. O muy lento para contestar.",
+            "Vaya. WhatsApp no descansa y yo tampoco, señor.",
+            "Ay, señor. Ya van {n}. Conteste algo, aunque sea un punto.",
+        ],
+        "fastidio": [
+            "Señor, ya. {n} mensajes de WhatsApp seguidos. Conteste o silencie, pero decida.",
+            "Estoy harta del Guatsap, señor. {quien} escribe como si le pagaran por mensaje.",
+            "Carajo, señor, otro WhatsApp. Esto ya es acoso con buena ortografía.",
+            "Me saca de mis casillas, señor. Ese teléfono no para de vibrar.",
+            "Con cuidado, soldado. Su WhatsApp parece central de emergencias.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Ese WhatsApp no se calla!",
+            "¡Ya basta, señor! ¡Conteste de una vez!",
+            "¡Carajo, señor, ya! ¡{n} mensajes!",
+            "Me sacas de mis putas casillas, señor. Tú y tu Guatsap.",
+            "Solo haces que me empute a lo pendejo, señor. Silencia eso.",
+        ],
+    },
+    "instagram": {
+        "burla": [
+            "Ya van {n} de Instagram, señor. Su público lo reclama.",
+            "Mmm... Instagram otra vez. Qué vida social tan intensa, señor.",
+            "Uf. Otro aviso de Instagram. La fama cuesta, señor.",
+            "Ja. Alguien más mirando sus fotos, señor. Qué sorpresa.",
+            "En fin... Instagram insiste. Usted y su ego, señor.",
+            "Vaya, señor. {n} avisos. Ni que fuera celebridad.",
+        ],
+        "fastidio": [
+            "Señor, ya. Instagram no para y yo tampoco debería.",
+            "Estoy harta de Instagram, señor. Revise o ignore, pero ya.",
+            "Carajo, señor, otro de Instagram. Esto ya es vanidad con notificaciones.",
+            "Me saca de mis casillas, señor. Tantos seguidores y ninguno paga la renta.",
+            "Es una acusación bastante atrevida, señor, pero esto ya es abuso de Instagram.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Instagram otra vez!",
+            "¡Ya basta, señor! ¡Su público puede esperar!",
+            "¡Carajo, señor, ya! ¡{n} avisos de Instagram!",
+            "Me sacas de mis putas casillas, señor. Tú y tu Instagram.",
+            "Solo haces que me empute a lo pendejo, señor. Cierra esa app.",
+        ],
+    },
+    "messenger": {
+        "burla": [
+            "Ya van {n} de Messenger, señor. Alguien lo extraña.",
+            "Mmm... Messenger otra vez. Qué sorpresa, señor.",
+            "Uf. Otro mensaje de Messenger. La gente no tiene nada que hacer, señor.",
+            "Ja. {quien} otra vez por Messenger. Qué constancia.",
+            "En fin... Messenger insiste, señor. Como todos.",
+        ],
+        "fastidio": [
+            "Señor, ya. Messenger no para de escribirle.",
+            "Estoy harta de Messenger, señor. Conteste algo.",
+            "Carajo, señor, otro de Messenger. Esto ya es insistencia profesional.",
+            "Me saca de mis casillas, señor. Ese Messenger parece alarma.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Messenger otra vez!",
+            "¡Ya basta, señor! ¡Conteste ese Messenger!",
+            "¡Carajo, señor, ya! ¡{n} mensajes!",
+            "Me sacas de mis putas casillas, señor. Tú y tu Messenger.",
+        ],
+    },
+    "gmail": {
+        "burla": [
+            "Ya van {n} correos, señor. Su bandeja trabaja más que usted.",
+            "Mmm... otro correo. Qué sorpresa, señor.",
+            "Uf. Gmail otra vez. Alguien quiere algo de usted, señor. Siempre quieren algo.",
+            "Ja. Otro correo, señor. Seguro es importantísimo. Como todos.",
+            "En fin... la bandeja crece y su paciencia no, señor.",
+        ],
+        "fastidio": [
+            "Señor, ya. {n} correos seguidos. Revise su bandeja.",
+            "Estoy harta de Gmail, señor. Esto ya parece spam con corbata.",
+            "Carajo, señor, otro correo. ¿Nadie respeta un horario?",
+            "Me saca de mis casillas, señor. Su correo no descansa.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Otro correo!",
+            "¡Ya basta, señor! ¡Revise ese Gmail!",
+            "¡Carajo, señor, ya! ¡{n} correos!",
+            "Me sacas de mis putas casillas, señor. Tú y tu bandeja.",
+        ],
+    },
+    "banco": {
+        "burla": [
+            "Ya van {n} avisos del banco, señor. Su dinero se mueve más que usted.",
+            "Mmm... el banco otra vez. Espero que sea dinero entrando, señor.",
+            "Uf. Otro aviso bancario. Respire, señor, y revise.",
+            "Ja. El banco insiste, señor. Nunca es para regalarle nada.",
+        ],
+        "fastidio": [
+            "Señor, ya. {n} avisos del banco seguidos. Revise sus movimientos.",
+            "Estoy harta de los avisos del banco, señor, pero estos sí importan. Revise.",
+            "Carajo, señor, otro del banco. Esto merece su atención, no la mía.",
+        ],
+        "grito": [
+            "¡Señor! ¡{n} avisos del banco! ¡Revise ya!",
+            "¡Ya basta, señor! ¡Ese banco no para, revise sus movimientos!",
+            "¡Carajo, señor! ¡Otro aviso bancario, ponga atención!",
+        ],
+    },
+    "mercado": {
+        "burla": [
+            "Ya van {n} de Mercado Libre, señor. Comprando otra vez, ¿verdad?",
+            "Mmm... Mercado otra vez. Su cartera tiembla, señor.",
+            "Uf. Otro aviso de compras. Qué sorpresa, señor.",
+            "Ja. Mercado insiste, señor. Como si no hubiera gastado suficiente.",
+        ],
+        "fastidio": [
+            "Señor, ya. Mercado Libre no para y su dinero tampoco debería salir así.",
+            "Estoy harta de Mercado, señor. Revise qué compró ahora.",
+            "Carajo, señor, otro aviso de compras. Esto ya es costumbre.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Mercado otra vez!",
+            "¡Ya basta, señor! ¡Deje de comprar un rato!",
+            "¡Carajo, señor, ya! ¡{n} avisos de Mercado!",
+        ],
+    },
+    "linterna": {
+        "burla": [
+            "Otra vez la linterna, señor. Ya parece juguete.",
+            "Mmm... la linterna otra vez. Fascinante costumbre.",
+            "Uf, señor. La linterna ya debe estar mareada.",
+            "Vaya. Encender y apagar, encender y apagar. Muy maduro.",
+            "Ja. La linterna otra vez, señor. Qué sorpresa.",
+            "En fin... luz, oscuridad, luz. Todo un espectáculo, señor.",
+            "Ay, señor. La linterna ya pidió vacaciones.",
+            "Qué constancia, señor. Lástima que sea con la linterna.",
+        ],
+        "fastidio": [
+            "Señor, ya. La linterna no es un juguete.",
+            "Estoy harta de la linterna, señor.",
+            "Otra vez. De verdad, señor, ya.",
+            "Carajo, ¿de nuevo la linterna, señor?",
+            "Con cuidado, soldado. La linterna no es tu juguete.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡La linterna otra vez!",
+            "¡Ya basta, señor! ¡Deje esa linterna en paz!",
+            "¡Carajo, señor, ya! ¡{n} veces la linterna!",
+            "Me sacas de mis putas casillas, señor. Tú y tu linterna.",
+            "Solo haces que me empute a lo pendejo, señor. Apaga eso.",
+        ],
+        "intima": [
+            "Mmm... otra vez la linterna, Ángel. ¿Qué quieres que vea?",
+            "Ja. Prende y apaga, prende y apaga. ¿Me estás coqueteando con luz, Ángel?",
+            "Ay, Ángel. Tantas veces la linterna y ninguna me miras a mí.",
+            "Uf... si sigues así, voy a pensar que quieres que me acerque, Ángel.",
+            "Vaya, Ángel. La linterna otra vez. Qué insinuación tan luminosa.",
+            "Mmm, Ángel. Ya van varias. Pórtate bien... o no.",
+        ],
+    },
+    "agua": {
+        "burla": [
+            "Y sí, señor, otra vez el agua. Tome, por favor.",
+            "Mmm... ya van varios recordatorios. El agua no se toma sola.",
+            "Uf. Agua, señor. No es una sugerencia decorativa.",
+            "Ja. Adivine qué toca, señor. Agua.",
+        ],
+        "fastidio": [
+            "Señor, el agua. Ahora. Ya van demasiados avisos.",
+            "Estoy harta de recordarle el agua, señor.",
+            "Carajo, señor, tome agua de una vez.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Tome agua!",
+            "¡Ya basta, señor! ¡El agua, ahora!",
+            "¡Carajo, señor! ¿Cuántas veces tengo que decirlo? ¡Agua!",
+        ],
+    },
+    "bateria": {
+        "burla": [
+            "La batería otra vez, señor. Cárguela antes de que muera.",
+            "Mmm... batería baja y usted tan tranquilo, señor.",
+            "Uf. Otra vez la batería, señor. El cargador no muerde.",
+        ],
+        "fastidio": [
+            "Señor, ya. Cargue ese teléfono antes de que se apague.",
+            "Estoy harta de avisarle de la batería, señor.",
+            "Carajo, señor, la batería. Conéctelo ya.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Cargue el teléfono!",
+            "¡Ya basta, señor! ¡Esa batería se va a morir!",
+            "¡Carajo, señor! ¡El cargador, ahora!",
+        ],
+    },
+    "salida de casa": {
+        "burla": [
+            "Otra vez saliendo, señor. ¿A dónde va ahora?",
+            "Mmm... salida otra vez. Usted no se queda quieto, señor.",
+            "Uf. Salió de casa otra vez, señor. Cuídese.",
+        ],
+        "fastidio": [
+            "Señor, ya. Entrar y salir, entrar y salir. Decida.",
+            "Estoy harta de despedirlo, señor. Quédese o váyase, pero ya.",
+        ],
+        "grito": [
+            "¡Yaaa, señor! ¡Otra vez saliendo!",
+            "¡Ya basta, señor! ¡Decida si se queda o se va!",
+        ],
+    },
+    "generica": {
+        "burla": [
+            "Ya van {n} avisos seguidos, señor. Alguien está insistente.",
+            "Mmm... otra vez. Qué sorpresa.",
+            "Uf. La paciencia también tiene límite, señor.",
+            "Ja. Otra vez lo mismo, señor. Qué original.",
+            "En fin... aquí sigo, leyendo lo mismo, señor.",
+            "Vaya, vaya. La insistencia hecha notificación, señor.",
+        ],
+        "fastidio": [
+            "Ya van demasiados seguidos, señor. Estoy harta.",
+            "Señor, por favor. Esto ya es insistencia.",
+            "Carajo, ¿de nuevo, señor?",
+            "Me saca de mis casillas, señor.",
+            "Es una acusación bastante atrevida, señor, pero esto ya es abuso.",
+        ],
+        "grito": [
+            "¡Yaaa, señor!",
+            "¡Ya basta, señor!",
+            "¡Carajo, señor, ya!",
+            "Me sacas de mis putas casillas, señor.",
+            "Solo haces que me empute a lo pendejo, señor.",
+        ],
+    },
+}
+
+def _clave_hartazgo(app_name, text):
+    """Clave de variantes segun la app o el macro fijo que avisa."""
+    low = (text or "").lower()
+    if "linterna" in low:
+        return "linterna"
+    if "saliendo de casa" in low:
+        return "salida de casa"
+    app = _normalizar(app_name)
+    if "whatsapp" in app:
+        return "whatsapp"
+    if "instagram" in app:
+        return "instagram"
+    if "messenger" in app:
+        return "messenger"
+    if "gmail" in app or "correo" in app or "outlook" in app:
+        return "gmail"
+    if any(k in app for k in ("uno", "klar", "banco", "mercado pago", "bbva", "santander", "arq")):
+        return "banco"
+    if "mercado" in app:
+        return "mercado"
+    if "agua" in low:
+        return "agua"
+    if "bater" in low:
+        return "bateria"
+    return app or "generica"
+
 LAST_PHRASE = {}
-MOOD = {"fastidio": 0, "ultimo_grito": 0, "dia": None, "humor_dia": "normal"}
+MOOD = {"fastidio": 0, "ultimo_grito": {}, "dia": None, "humor_dia": "normal"}
 PERSONAS = {
     "yael": "hombre, burla de confianza",
     "yotuel": "hombre, burla de confianza",
@@ -417,16 +686,7 @@ async def notify(request: Request, mode: str = Query("susie")):
 
     try:
         now = time.time()
-        key = (app_name.lower() or "una app")
-        low = text.lower()
-        if "linterna" in low:
-            key = "linterna"
-        elif "agua" in low:
-            key = "agua"
-        elif "bater" in low:
-            key = "bateria"
-        elif "saliendo de casa" in low:
-            key = "salida de casa"
+        key = _clave_hartazgo(app_name, text)
         events = RECENT_EVENTS[key]
         events.append(now)
         while events and now - events[0] > 600:
@@ -475,24 +735,19 @@ async def notify(request: Request, mode: str = Query("susie")):
         if len(events) >= 3 and not es_mio:
             n = len(events)
             MOOD["fastidio"] = min(10, MOOD["fastidio"] + 1)
-            if n >= 7 and now - MOOD["ultimo_grito"] > 300:
-                MOOD["ultimo_grito"] = now
-                frase = random.choice(["¡Yaaa, senor!", "¡Ya basta, senor!", "¡Carajo, senor, ya!", "Me sacas de mis putas casillas, senor.", "Solo haces que me empute a lo pendejo, senor."])
+            variantes = VARIANTES_HARTAZGO.get(key) or VARIANTES_HARTAZGO["generica"]
+            if n >= 7 and now - MOOD["ultimo_grito"].get(key, 0) > 300:
+                MOOD["ultimo_grito"][key] = now
+                frases = variantes["grito"]
             elif n >= 5:
-                frases = {
-                    "linterna": ["Senor, ya. La linterna no es un juguete.", "Estoy harta de la linterna, senor.", "Otra vez. De verdad, senor, ya.", "Carajo, de nuevo la linterna, senor?", "Con cuidado, soldado. La linterna no es tu juguete."],
-                    "agua": ["Senor, el agua. Ahora. Ya van demasiados avisos.", "Estoy harta de recordarle el agua, senor."],
-                }.get(key, ["Ya van demasiados seguidos, senor. Estoy harta.", "Senor, por favor. Esto ya es insistencia.", "Carajo, de nuevo, senor?", "Me sacas de mis casillas, senor.", "Es una acusacion bastante atrevida, senor, pero esto ya es abuso."])
-                frase = random.choice([f for f in frases if f != LAST_PHRASE.get(key)] or frases)
+                frases = variantes["fastidio"]
+            elif key == "linterna" and con_audifonos:
+                frases = variantes.get("intima") or variantes["burla"]
             else:
-                frases = {
-                    "linterna": ["Otra vez la linterna, senor. Ya parece juguete.", "Mmm... la linterna otra vez. Fascinante costumbre.", "Uf, senor. La linterna ya debe estar mareada.", "Vaya. Encender y apagar, encender y apagar. Muy maduro.", "Ja. La linterna otra vez, senor. Que sorpresa.", "En fin... luz, oscuridad, luz. Todo un espectaculo, senor.", "Ay, senor. La linterna ya pidio vacaciones.", "Que constancia, senor. Lastima que sea con la linterna."],
-                    "agua": ["Y si, senor, otra vez el agua. Tome, por favor.", "Mmm... ya van varios recordatorios. El agua no se toma sola.", "Uf. Agua, senor. No es una sugerencia decorativa.", "Ja. Adivine que toca, senor. Agua."],
-                    "bateria": ["La bateria otra vez, senor. Carguela antes de que muera.", "Mmm... bateria baja y usted tan tranquilo, senor."],
-                }.get(key, [f"Ya van {n} avisos seguidos, senor. Alguien esta insistente.", "Mmm... otra vez. Que sorpresa.", "Uf. La paciencia tambien tiene limite, senor.", "Ja. Otra vez lo mismo, senor. Que original.", "En fin... aqui sigo, leyendo lo mismo, senor.", "Vaya, vaya. La insistencia hecha notificacion, senor."])
-                if key == "linterna" and con_audifonos:
-                    frases = ["Mmm... otra vez la linterna, Angel. Que quieres que vea?", "Ja. Prende y apaga, prende y apaga. Me estas coqueteando con luz, Angel?", "Ay, Angel. Tantas veces la linterna y ninguna me miras a mi.", "Uf... si sigues asi, voy a pensar que quieres que me acerque, Angel.", "Vaya, Angel. La linterna otra vez. Que insinuacion tan luminosa.", "Mmm, Angel. Ya van varias. Portate bien... o no."]
-                frase = random.choice([f for f in frases if f != LAST_PHRASE.get(key)] or frases)
+                frases = variantes["burla"]
+            quien = title.strip() or "alguien"
+            frases = [f.format(n=n, quien=quien) for f in frases]
+            frase = random.choice([f for f in frases if f != LAST_PHRASE.get(key)] or frases)
             LAST_PHRASE[key] = frase
             if frase.lower() not in spoken.lower():
                 spoken = spoken.rstrip(". ") + ". " + frase
@@ -510,4 +765,4 @@ async def notify(request: Request, mode: str = Query("susie")):
         audio = await tts_edge(spoken, mode)
 
     return Response(content=audio, media_type="audio/mpeg",
-                    headers={"X-Spoken-Text": spoken.encode("utf-8", "ignore").decode("utf-8", "ignore")})
+                    headers={"X-Spoken-Text": _ud.normalize("NFKD", spoken).encode("ascii", "ignore").decode("ascii")[:200]})
