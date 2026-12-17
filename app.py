@@ -35,8 +35,7 @@ import os
 import io
 import time
 import random
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone, timedelta
 from collections import defaultdict, deque
 import httpx
 from fastapi import FastAPI, Request, Query
@@ -336,7 +335,7 @@ async def notify(request: Request, mode: str = Query("susie")):
         events.append(now)
         while events and now - events[0] > 600:
             events.popleft()
-        hora_dt = datetime.now(ZoneInfo("America/Mexico_City"))
+        hora_dt = datetime.now(timezone(timedelta(hours=-6)))
         hora = hora_dt.strftime("%H:%M")
         context = f"Hora actual en Mexico: {hora}. "
         persona = PERSONAS.get(title.strip().lower())
@@ -350,6 +349,8 @@ async def notify(request: Request, mode: str = Query("susie")):
                 sevents.popleft()
             if len(sevents) >= 3:
                 context += f"{title} ya escribio {len(sevents)} veces en media hora. "
+        spoken = await rewrite_with_ai(mode, app_name, title, text, context)
+        spoken = await _clean_for_tts(spoken)
         if len(events) >= 3:
             n = len(events)
             MOOD["fastidio"] = min(10, MOOD["fastidio"] + 1)
@@ -372,6 +373,13 @@ async def notify(request: Request, mode: str = Query("susie")):
             LAST_PHRASE[key] = frase
             if frase.lower() not in spoken.lower():
                 spoken = spoken.rstrip(". ") + ". " + frase
+        try:
+            audio = await tts_fish(spoken, mode)
+        except Exception:
+            try:
+                audio = await tts_edge(spoken, mode)
+            except Exception:
+                audio = await tts_edge("Mensaje recibido", mode)
     except Exception:
         # Ultimo recurso: si todo falla, devolver un audio valido vacio
         # en vez de un 500, para que MacroDroid no corrompa susie.mp3.
