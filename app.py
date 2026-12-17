@@ -53,7 +53,7 @@ JARVIS_VOICE_ID = "00544a64cd604de38d14560134384679"
 # profesional, autoritaria, dramatica, misteriosa, seria, suave, oscura.
 # ID: 77670d3ac3cd4f63bd033b3c4f14e1b1
 # https://fish.audio/m/77670d3ac3cd4f63bd033b3c4f14e1b1
-SUSIE_VOICE_ID = "77670d3ac3cd4f63bd033b3c4f14e1b1"
+SUSIE_VOICE_ID = "a63508e92ee646a8bb93f93f3bab11fe"
 # Alternativa 1: "missa" cc66715535254b67bdebdea05d5696b8 - grave, fria,
 # autoritaria, lenta, sarcastica. Alternativa 2: "V"
 # 10c75201a2e04425bef209b595a906d4 - autoritaria, calma, seria, misteriosa.
@@ -270,7 +270,7 @@ async def notify(request: Request, mode: str = Query("susie")):
         # falla, Edge otra vez con un texto corto y simple. Asi MacroDroid
         # siempre recibe un MP3 valido y no guarda un error como susie.mp3.
         try:
-            if "whatsapp" in app_name.lower() or "muse" in app_name.lower():
+            if False:  # ElevenLabs desactivado: Fish Audio suena mejor
                 try:
                     audio = await tts_elevenlabs(spoken)
                 except Exception:
