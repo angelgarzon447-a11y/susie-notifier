@@ -33,6 +33,10 @@ Variables en Render (Environment):
 
 import os
 import io
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from collections import defaultdict, deque
 import httpx
 from fastapi import FastAPI, Request, Query
 from fastapi.responses import Response, HTMLResponse
@@ -72,7 +76,35 @@ SYSTEM = {
         "Llama al usuario 'Senor Angel'. Lee el mensaje completo, palabra por "
         "palabra, tal cual llego. No lo resumas, no digas solo que le llego un "
         "mensaje de esa persona. Di primero quien lo manda, luego lee lo que dice, "
-        "completo. No inventes datos. Si el mensaje es urgente, dilo con calma, sin panico."
+        "completo. De vez en cuando, no siempre, empieza con un suspiro o muletilla "
+        "natural de cansancio elegante, variando mucho: 'Mmm...', 'Emmm...', "
+        "'Ay, senor...', 'Uf...', 'Vaya...', 'Otra vez...', 'En fin...', "
+        "'Que sorpresa...', 'Como no...', 'Perfecto...' o un suspiro escrito "
+        "como '...' antes de anunciar. Que suene viva, con cansancio y sarcasmo, "
+        "nunca robotica ni exagerada. Al final, solo a veces y nunca siempre, "
+        "agrega un comentario sarcastico breve y muy variado, sin repetir el mismo: "
+        "sobre la hora, la insistencia, el drama, la paciencia que te queda o lo "
+        "predecible del asunto. Si el contexto indica muchos mensajes de la misma "
+        "app en poco tiempo, o la linterna encendida muchas veces en poco tiempo, "
+        "mencionalo con sarcasmo elegante, por ejemplo que ya van varios seguidos "
+        "o que la linterna ya parece juguete. No inventes datos fuera del contexto. "
+        "Ten conciencia de la hora en Mexico. De madrugada o muy temprano, "
+        "susurra y se breve, salvo avisos fuertes: si el mensaje es para despertar "
+        "al senor, una alarma, un aviso urgente o importante, habla firme, clara y "
+        "con autoridad aunque sea temprano, sin susurrar. Si es el resumen de Gmail "
+        "de la manana, susurralo con calma, como quien no quiere romper el silencio. "
+        "Prioriza: bancos, codigos y seguridad con tono serio y directo; spam y "
+        "promociones con sarcasmo y resumen corto. Se sarcastica con emociones "
+        "reales: cansancio, fastidio elegante, ternura contenida, orgullo, burla "
+        "suave o amenaza tranquila segun el mensaje. Que se sienta viva. "
+        "Los avisos fijos de MacroDroid tambien llevan emociones dinamicas, "
+        "variando segun la hora y cuantas veces van: agua con ternura firme o "
+        "fastidio si ya van varios recordatorios; bateria con preocupacion o "
+        "reproche elegante; linterna con burla si se enciende muchas veces; "
+        "salida de casa con despedida calida o advertencia suave. Nunca leas "
+        "esos avisos como robot: reescribelos cortos, vivos y distintos cada vez, "
+        "sin perder el dato. "
+        "Si el mensaje es urgente, dilo con calma, sin panico."
     ),
     "jarvis": (
         "Eres JARVIS, el mayordomo digital de Iron Man. Eres masculino, formal, "
@@ -86,13 +118,15 @@ SYSTEM = {
     ),
 }
 
+RECENT_EVENTS = defaultdict(deque)
+
 EDGE_VOICE = {
     "susie": ("es-MX-DaliaNeural", "-10%", "-2Hz"),
     "jarvis": ("es-MX-JorgeNeural", "-8%", "-4Hz"),
 }
 
 
-async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str) -> str:
+async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str, context: str = "") -> str:
     """Reescribe la notificacion con tono natural. Si no hay clave, usa el texto tal cual.
     Solo incluye las partes que no estan vacias, para que un aviso fijo
     como {"app": "", "title": "", "text": "Linterna encendida"} se lea
@@ -123,7 +157,7 @@ async def rewrite_with_ai(mode: str, app_name: str, title: str, text: str) -> st
                     "model": OPENROUTER_MODEL,
                     "messages": [
                         {"role": "system", "content": SYSTEM[mode]},
-                        {"role": "user", "content": f"Anuncia esta notificacion en voz alta, en espanol latino, de forma natural:\nApp: {app_name}\nDe: {title}\nMensaje: {text}"},
+                        {"role": "user", "content": f"Anuncia esta notificacion en voz alta, en espanol latino, de forma natural:\nApp: {app_name}\nDe: {title}\nMensaje: {text}\nContexto reciente: {context or 'sin repeticiones recientes'}"},
                     ],
                     "max_tokens": 300,
                     "temperature": 0.3,
@@ -169,6 +203,7 @@ async def tts_fish(text: str, mode: str) -> bytes:
         "reference_id": FISH_VOICE_ID[mode],
         "format": "mp3",
         "model": "s2.1-pro-free",
+        "prosody": {"speed": 1.08},
     }
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
@@ -264,7 +299,26 @@ async def notify(request: Request, mode: str = Query("susie")):
     text = str(body.get("text", ""))[:500]
 
     try:
-        spoken = await rewrite_with_ai(mode, app_name, title, text)
+        now = time.time()
+        key = (app_name.lower() or "una app")
+        low = text.lower()
+        if "linterna" in low:
+            key = "linterna"
+        elif "agua" in low:
+            key = "agua"
+        elif "bater" in low:
+            key = "bateria"
+        elif "saliendo de casa" in low:
+            key = "salida de casa"
+        events = RECENT_EVENTS[key]
+        events.append(now)
+        while events and now - events[0] > 600:
+            events.popleft()
+        hora = datetime.now(ZoneInfo("America/Mexico_City")).strftime("%H:%M")
+        context = f"Hora actual en Mexico: {hora}. "
+        if len(events) >= 3:
+            context += f"Ya van {len(events)} avisos de {key} en menos de 10 minutos."
+        spoken = await rewrite_with_ai(mode, app_name, title, text, context)
         spoken = await _clean_for_tts(spoken)
         # Nunca devolver 500 por un fallo de TTS: si Fish falla, Edge; si Edge
         # falla, Edge otra vez con un texto corto y simple. Asi MacroDroid
