@@ -226,7 +226,6 @@ async def tts_fish(text: str, mode: str) -> bytes:
         "reference_id": FISH_VOICE_ID[mode],
         "format": "mp3",
         "model": "s2.1-pro-free",
-        "prosody": {"speed": 1.08},
     }
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
