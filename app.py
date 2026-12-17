@@ -34,6 +34,7 @@ Variables en Render (Environment):
 import os
 import io
 import time
+import random
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from collections import defaultdict, deque
@@ -319,6 +320,25 @@ async def notify(request: Request, mode: str = Query("susie")):
         if len(events) >= 3:
             context += f"Ya van {len(events)} avisos de {key} en menos de 10 minutos."
         spoken = await rewrite_with_ai(mode, app_name, title, text, context)
+        if len(events) >= 3:
+            burlas = {
+                "linterna": [
+                    "Otra vez la linterna, senor. Ya parece juguete.",
+                    "Mmm... la linterna otra vez. Fascinante costumbre.",
+                    "Uf, senor. La linterna ya debe estar mareada.",
+                    "Vaya. Encender y apagar, encender y apagar. Muy maduro.",
+                ],
+                "agua": [
+                    "Y si, senor, otra vez el agua. Tome, por favor.",
+                    "Mmm... ya van varios recordatorios. El agua no se toma sola.",
+                ],
+            }
+            opciones = burlas.get(key, [
+                f"Ya van {len(events)} avisos seguidos, senor. Alguien esta insistente.",
+                "Mmm... otra vez. Que sorpresa.",
+                "Uf. La paciencia tambien tiene limite, senor.",
+            ])
+            spoken = spoken.rstrip(". ") + ". " + random.choice(opciones)
         spoken = await _clean_for_tts(spoken)
         # Nunca devolver 500 por un fallo de TTS: si Fish falla, Edge; si Edge
         # falla, Edge otra vez con un texto corto y simple. Asi MacroDroid
