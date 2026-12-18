@@ -608,33 +608,44 @@ async def tts_fish(text: str, mode: str) -> bytes:
     if not FISH_API_KEY:
         return await tts_edge(text, mode)
     import msgpack  # type: ignore
-    payload = {
-        "text": text,
-        "reference_id": FISH_VOICE_ID[mode],
-        "format": "mp3",
-        "model": "s2.1-pro-free",
-        # Entonacion (17 dic 2026): un poco mas de expresividad que el
-        # 0.7 por defecto y mejor calidad; sin tocar velocidad (prosody),
-        # que se retiro al sospechar que causaba la caida a Edge.
-        "temperature": 0.8,
-        "top_p": 0.7,
-        "latency": "normal",
-        "normalize": True,
-        "chunk_length": 200,
-        "mp3_bitrate": 128,
-    }
+    # Prueba 17 dic 2026: modelo nuevo s3-pro-free primero (mismo modelo
+    # que s3-pro, gratis con limites de uso justo). Si Fish lo rechaza,
+    # se reintenta con el modelo anterior s2.1-pro-free antes de caer a
+    # Edge, para que la voz de Susie no se pierda por la prueba.
+    ultimo_error = None
     async with httpx.AsyncClient(timeout=60) as client:
-        r = await client.post(
-            "https://api.fish.audio/v1/tts",
-            headers={
-                "Authorization": f"Bearer {FISH_API_KEY}",
-                "Content-Type": "application/msgpack",
-                "model": "s2.1-pro-free",
-            },
-            content=msgpack.packb(payload),
-        )
-        r.raise_for_status()
-        return r.content
+        for modelo in ("s3-pro-free", "s2.1-pro-free"):
+            payload = {
+                "text": text,
+                "reference_id": FISH_VOICE_ID[mode],
+                "format": "mp3",
+                "model": modelo,
+                # Entonacion (17 dic 2026): un poco mas de expresividad
+                # que el 0.7 por defecto y mejor calidad; sin tocar
+                # velocidad (prosody), que se retiro al sospechar que
+                # causaba la caida a Edge.
+                "temperature": 0.8,
+                "top_p": 0.7,
+                "latency": "normal",
+                "normalize": True,
+                "chunk_length": 200,
+                "mp3_bitrate": 128,
+            }
+            try:
+                r = await client.post(
+                    "https://api.fish.audio/v1/tts",
+                    headers={
+                        "Authorization": f"Bearer {FISH_API_KEY}",
+                        "Content-Type": "application/msgpack",
+                        "model": modelo,
+                    },
+                    content=msgpack.packb(payload),
+                )
+                r.raise_for_status()
+                return r.content
+            except Exception as e:
+                ultimo_error = e
+    raise ultimo_error
 
 
 async def tts_elevenlabs(text: str) -> bytes:
