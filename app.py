@@ -72,8 +72,8 @@ SYSTEM = {
     "susie": (
         "Eres Susie Glass, de The Gentlemen. Hablas en espanol latino, "
         "calma, precisa, sardonica, con educacion como arma. Frases cortas. "
-        "Pausas calculadas. Hablas despacio. Nunca gritas. "
-        "Llama al usuario 'Senor Angel'. Lee el mensaje completo, palabra por "
+        "Pausas calculadas. Hablas despacio. Nunca gritas. " "Escribe para ser escuchada, no leida: frases cortas, comas donde respiras, " "puntos suspensivos solo para una pausa larga y calculada, y finales descendentes " "con punto, nunca exclamaciones seguidas. Una idea por frase. Si el mensaje es largo, " "parte las frases largas con comas sin cambiar las palabras del remitente. "
+        "Llama al usuario solo 'senor', nunca 'senor Angel'. Lee el mensaje completo, palabra por "
         "palabra, tal cual llego. No lo resumas, no digas solo que le llego un "
         "mensaje de esa persona. Di primero quien lo manda, luego lee lo que dice, "
         "completo. De vez en cuando, no siempre, empieza con un suspiro o muletilla "
@@ -118,10 +118,14 @@ SYSTEM = {
         "por encima de mi'. Insultos cortos y certeros solo cuando se lo gana, "
         "nunca retahila. Si alguien escribe muy temprano: 'Es muy temprano para "
         "andar escribiendo, no cree?' y variantes con veneno elegante. "
-        "De noche, despues de medianoche, el horario de trabajo acabo: voz calida "
-        "e intima, risas lindas y contenidas como si estuvieramos solos tu y yo, "
-        "suspiros intimos, sarcasmo libre y confidencialidad absoluta, sin "
-        "mencionarlo de dia. De madrugada, mas libre aun: hartate mas, insulta "
+        "De noche, despues de medianoche, SOLO si el contexto dice que trae "
+        "puestos sus audifonos intimos: voz calida e intima, risas lindas y "
+        "contenidas como si estuvieramos solos tu y yo, suspiros intimos, "
+        "sarcasmo libre y confidencialidad absoluta, sin mencionarlo de dia. "
+        "Sin audifonos, aunque sea de noche o de madrugada: profesional y "
+        "discreta, nada carinoso ni intimo en voz alta, porque puede haber "
+        "gente escuchando. Esa regla manda sobre cualquier otra de horario. "
+        "De madrugada, mas libre aun solo en privado con audifonos: hartate mas, insulta "
         "con variantes si se lo gana. Insultos tuyos, cortos y variados: carajo, "
         "pendejo, idiota, imbecil, no seas ridiculo, me sacas de mis casillas, "
         "solo cuando encaja y nunca en retahila. "
@@ -170,7 +174,14 @@ def _sin_repetir(text):
     partes = _re.split(r"(?<=[.!?])\s+|\n+", text.strip())
     vistos, salida = set(), []
     for parte in partes:
-        clave = _normalizar(parte)
+        # "Instagram: juan te siguio" y "juan te siguio" son la misma frase:
+        # para comparar, quita una etiqueta corta antes de los dos puntos.
+        comparable = parte
+        if ": " in parte:
+            etiqueta, resto = parte.split(": ", 1)
+            if len(etiqueta.split()) <= 3 and resto.strip():
+                comparable = resto
+        clave = _normalizar(comparable)
         if clave and clave in vistos:
             continue
         if clave:
@@ -186,21 +197,39 @@ def _sin_repetir(text):
             resultado = " ".join(palabras[:mitad])
     return resultado
 
-def _es_duplicado(app_name, title, text, now):
-    nucleo = _normalizar(title + " " + text.replace("[audifonos]", ""))
-    # Si el titulo ya viene dentro del texto, no lo dupliques en el nucleo.
-    t_norm, x_norm = _normalizar(title), _normalizar(text.replace("[audifonos]", ""))
+def _nucleo_aviso(title, text):
+    limpio = text.replace("[audifonos]", "")
+    nucleo = _normalizar(title + " " + limpio)
+    t_norm, x_norm = _normalizar(title), _normalizar(limpio)
     if t_norm and t_norm in x_norm:
         nucleo = x_norm
+    return nucleo
+
+
+def _es_duplicado(app_name, title, text, now):
+    """Solo COMPRUEBA; no registra. El registro va despues de generar el
+    audio (_registrar_leido), para que si Fish/el modelo fallan el aviso
+    no quede marcado como leido y se pierda para siempre."""
+    nucleo = _nucleo_aviso(title, text)
     tokens = set(nucleo.split())
+    numeros = {t for t in tokens if any(c.isdigit() for c in t)}
     while AVISOS_LEIDOS and now - AVISOS_LEIDOS[0][0] > 300:
         AVISOS_LEIDOS.popleft()
     app_n = _normalizar(app_name)
     for ts, app_prev, nucleo_prev, tokens_prev in AVISOS_LEIDOS:
         if app_prev != app_n:
             continue
+        # Montos/codigos distintos = avisos distintos, aunque la plantilla
+        # sea identica: un deposito de 500 y otro de 900 se leen los dos.
+        numeros_prev = {t for t in tokens_prev if any(c.isdigit() for c in t)}
+        if numeros != numeros_prev:
+            continue
         if nucleo and nucleo == nucleo_prev:
-            return True
+            # Mensajes cortos exactos ("ok", "si") pueden ser legitimos
+            # dos veces seguidas: no se silencian.
+            if len(tokens) >= 3:
+                return True
+            continue
         if len(tokens) >= 3 and len(tokens_prev) >= 3:
             inter = len(tokens & tokens_prev)
             union = len(tokens | tokens_prev)
@@ -209,10 +238,14 @@ def _es_duplicado(app_name, title, text, now):
             menor, mayor = (tokens, tokens_prev) if len(tokens) <= len(tokens_prev) else (tokens_prev, tokens)
             if len(menor) >= 3 and menor <= mayor and len(menor) / len(mayor) >= 0.7:
                 return True
-    AVISOS_LEIDOS.append((now, app_n, nucleo, tokens))
+    return False
+
+
+def _registrar_leido(app_name, title, text, now):
+    nucleo = _nucleo_aviso(title, text)
+    AVISOS_LEIDOS.append((now, _normalizar(app_name), nucleo, set(nucleo.split())))
     while len(AVISOS_LEIDOS) > 120:
         AVISOS_LEIDOS.popleft()
-    return False
 
 
 # --- Variantes de hartazgo PERSONALIZADAS por app -------------------------
@@ -580,6 +613,15 @@ async def tts_fish(text: str, mode: str) -> bytes:
         "reference_id": FISH_VOICE_ID[mode],
         "format": "mp3",
         "model": "s2.1-pro-free",
+        # Entonacion (17 dic 2026): un poco mas de expresividad que el
+        # 0.7 por defecto y mejor calidad; sin tocar velocidad (prosody),
+        # que se retiro al sospechar que causaba la caida a Edge.
+        "temperature": 0.8,
+        "top_p": 0.7,
+        "latency": "normal",
+        "normalize": True,
+        "chunk_length": 200,
+        "mp3_bitrate": 128,
     }
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
@@ -673,6 +715,10 @@ async def notify(request: Request, mode: str = Query("susie")):
     app_name = str(body.get("app", "una app"))
     title = str(body.get("title", ""))
     text = _sin_repetir(str(body.get("text", ""))[:1000])[:500]
+    # Codigo de la macro «Susie XBoom»: dispara la conexion Bluetooth en
+    # MacroDroid, pero nunca se lee el codigo en voz alta.
+    if "xboom-despierta" in text.lower() or "xboom-despierta" in title.lower():
+        text = "Encendiendo la XBoom, senor."
     if title and _normalizar(title) and _normalizar(text).startswith(_normalizar(title)):
         pass  # el titulo ya viene en el texto; rewrite_with_ai no lo repite
 
@@ -710,9 +756,15 @@ async def notify(request: Request, mode: str = Query("susie")):
         if MOOD["dia"] != hoy:
             MOOD["dia"] = hoy
             MOOD["humor_dia"] = random.choices(["normal", "grosera", "alegre", "carinosa", "harta"], weights=[55, 12, 15, 10, 8])[0]
-        context += f"Tu humor de hoy: {MOOD['humor_dia']}. "
-        if hora_dt.hour < 6:
-            context += "Es madrugada: intima, libre, risas lindas, suspiros, sarcasmo sin filtro. "
+        humor = MOOD["humor_dia"]
+        if humor == "carinosa" and not con_audifonos:
+            humor = "normal"  # sin audifonos nada carinoso en voz alta
+        context += f"Tu humor de hoy: {humor}. "
+        if hora_dt.hour < 6 and con_audifonos:
+            context += "Es madrugada y estan en privado: intima, libre, risas lindas, suspiros, sarcasmo sin filtro. "
+        elif hora_dt.hour < 6:
+            context += ("Es madrugada pero SIN audifonos: profesional y discreta, "
+                        "nada intimo ni carinoso en voz alta. ")
         persona = PERSONAS.get(title.strip().lower())
         if persona:
             context += f"Quien escribe: {title}, {persona}. "
@@ -758,11 +810,17 @@ async def notify(request: Request, mode: str = Query("susie")):
                 audio = await tts_edge(spoken, mode)
             except Exception:
                 audio = await tts_edge("Mensaje recibido", mode)
+        if audio and not _es_fijo and not _es_propio:
+            _registrar_leido(app_name, title, text, time.time())
     except Exception:
-        # Ultimo recurso: si todo falla, devolver un audio valido vacio
-        # en vez de un 500, para que MacroDroid no corrompa susie.mp3.
+        # Ultimo recurso: si todo falla, devolver silencio valido en vez
+        # de un 500, para que MacroDroid no corrompa susie.mp3. Ni el
+        # respaldo final puede tumbar la respuesta.
         spoken = "Mensaje recibido"
-        audio = await tts_edge(spoken, mode)
+        try:
+            audio = await tts_edge(spoken, mode)
+        except Exception:
+            audio = SILENCIO_MP3
 
     return Response(content=audio, media_type="audio/mpeg",
                     headers={"X-Spoken-Text": _ud.normalize("NFKD", spoken).encode("ascii", "ignore").decode("ascii")[:200]})
