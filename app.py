@@ -57,7 +57,7 @@ JARVIS_VOICE_ID = "00544a64cd604de38d14560134384679"
 # profesional, autoritaria, dramatica, misteriosa, seria, suave, oscura.
 # ID: 77670d3ac3cd4f63bd033b3c4f14e1b1
 # https://fish.audio/m/77670d3ac3cd4f63bd033b3c4f14e1b1
-SUSIE_VOICE_ID = "a63508e92ee646a8bb93f93f3bab11fe"
+SUSIE_VOICE_ID = "2493756431b042fc8513c4de7370d476"
 # Alternativa 1: "missa" cc66715535254b67bdebdea05d5696b8 - grave, fria,
 # autoritaria, lenta, sarcastica. Alternativa 2: "V"
 # 10c75201a2e04425bef209b595a906d4 - autoritaria, calma, seria, misteriosa.
@@ -590,8 +590,70 @@ async def _clean_for_tts(text: str) -> str:
     return " ".join(text.split())
 
 
+def _sin_emociones(text: str) -> str:
+    """Quita las instrucciones de emocion entre corchetes y las etiquetas
+    de alcance, para que la voz de respaldo (Edge) nunca las lea."""
+    import re
+    text = re.sub(r"\[[^\]]{1,120}\]\s*", "", text or "")
+    text = re.sub(r"</?(whisper|emphasis|soft|fast|slow|stress|forceful)>", "", text)
+    return " ".join(text.split())
+
+
+def _con_emociones(spoken, key, es_mio, con_audifonos, hora, n_eventos, humor, title):
+    """Emociones S3 (17 dic 2026): una instruccion de actuacion entre
+    corchetes al inicio, elegida en codigo segun el contexto. En s3-pro
+    la temperatura no cambia el audio; la emocion se dirige asi.
+    Sin audifonos nunca hay tono intimo ni carinoso, pase lo que pase.
+    Los mensajes propios de Susie nunca llevan hartazgo."""
+    import re
+    texto = _sin_emociones(spoken)
+    quien = (title or "").strip().lower()
+    if not es_mio and n_eventos >= 7:
+        cue = "[exasperated, forceful, fed up, elegant venom]"
+    elif not es_mio and n_eventos >= 5:
+        cue = "[annoyed, cold, dry sarcasm]"
+    elif not es_mio and n_eventos >= 3 and key == "linterna" and con_audifonos:
+        cue = "[warm, playful, intimate, soft laugh]"
+    elif not es_mio and n_eventos >= 3:
+        cue = "[dry sarcasm, amused contempt, calm]"
+    elif key == "banco":
+        cue = "[serious, clear, measured, professional]"
+    elif hora < 6 and con_audifonos:
+        cue = "[whispering, warm, intimate, sleepy]"
+    elif hora < 6:
+        cue = "[soft, calm, professional, low volume]"
+    elif es_mio and con_audifonos:
+        cue = "[warm, intimate, calm, slight smile]"
+    elif es_mio:
+        cue = "[calm, confident, elegant, dry sarcasm]"
+    elif quien == "shakti":
+        cue = "[gentle, warm, respectful, calm]"
+    elif quien in ("mama", "mamá", "papa", "papá"):
+        cue = "[respectful, warm, concerned, calm]"
+    elif quien in ("yael", "yotuel"):
+        cue = "[playful mocking, dry sarcasm, calm]"
+    elif key == "gmail" and hora < 12:
+        cue = "[soft, calm, professional]"
+    elif humor == "grosera":
+        cue = "[cold, dry sarcasm, precise]"
+    elif humor == "alegre":
+        cue = "[light, amused, elegant]"
+    elif humor == "carinosa" and con_audifonos:
+        cue = "[warm, affectionate, calm, slight smile]"
+    elif humor == "harta":
+        cue = "[tired, exasperated but elegant, calm]"
+    elif key in ("whatsapp", "instagram", "messenger"):
+        cue = "[calm, precise, dry sarcasm]"
+    elif key in ("agua", "bateria", "linterna", "salida de casa", "mercado"):
+        cue = "[calm, elegant, slight amusement]"
+    else:
+        cue = "[calm, confident, elegant]"
+    return f"{cue} {texto}".strip()
+
+
 async def tts_edge(text: str, mode: str) -> bytes:
     import edge_tts
+    text = _sin_emociones(text)
     voice, rate, pitch = EDGE_VOICE[mode]
     communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
     buf = io.BytesIO()
@@ -814,8 +876,12 @@ async def notify(request: Request, mode: str = Query("susie")):
             LAST_PHRASE[key] = frase
             if frase.lower() not in spoken.lower():
                 spoken = spoken.rstrip(". ") + ". " + frase
+        # Fish recibe el texto con emocion; Edge, si toca, el texto limpio.
+        spoken_fish = _con_emociones(
+            spoken, key, es_mio, con_audifonos, hora_dt.hour,
+            len(events), humor, title)
         try:
-            audio = await tts_fish(spoken, mode)
+            audio = await tts_fish(spoken_fish, mode)
         except Exception:
             try:
                 audio = await tts_edge(spoken, mode)
